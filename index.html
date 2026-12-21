@@ -1,0 +1,132 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GAME MASTER | CONTROL ROOM</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0b0a10;color:#eee;font-family:Arial,sans-serif}
+header{padding:22px;background:#15121e;border-bottom:1px solid #49315f}
+header h1{margin:0;color:#c9a0ff;letter-spacing:3px;font-size:24px}
+header p{color:#998ba9;font-size:11px;letter-spacing:2px}
+main{max-width:1000px;margin:auto;padding:20px}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.card{background:#191522;border:1px solid #352642;border-radius:12px;padding:17px;margin-bottom:15px}
+.card small{color:#a99ab9}
+.number{font-size:30px;color:#d4adff;margin-top:8px}
+h2{font-size:16px;color:#d7b8ff;margin-top:0}
+input,select,button{font:inherit;border-radius:8px;padding:12px}
+input,select{background:#100e17;color:white;border:1px solid #51405e;min-width:0}
+button{border:0;background:#7945a8;color:white;font-weight:bold;cursor:pointer}
+button:active{opacity:.7}
+.form{display:flex;gap:8px;flex-wrap:wrap}
+.form input{flex:1}
+.search{width:100%;margin-bottom:12px}
+.person{border-top:1px solid #352642;padding:14px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.person-info{flex:1;min-width:110px}
+.pid{color:#c99aff;font-size:12px}
+.name{font-weight:bold;margin-top:5px}
+.actions{display:flex;gap:6px;flex-wrap:wrap}
+.actions button,.actions select{font-size:12px;padding:8px}
+.status{font-size:11px;color:#d7c0f1}
+.log{font-size:12px;color:#b7a9c4;padding:9px 0;border-top:1px solid #352642}
+.empty{color:#8e8199;font-size:13px;padding:15px 0}
+footer{text-align:center;color:#71667d;padding:25px;font-size:11px}
+</style>
+</head>
+<body>
+<header>
+<h1>GAME MASTER</h1>
+<p>ADMIN CONTROL ROOM / 管理者管理画面</p>
+</header>
+<main>
+<div class="stats">
+<div class="card"><small>TOTAL PARTICIPANTS</small><div class="number" id="total">0</div><small>登録人数</small></div>
+<div class="card"><small>ACTIVE PLAYERS</small><div class="number" id="active">0</div><small>参加中</small></div>
+</div>
+
+<section class="card">
+<h2>＋ PARTICIPANT REGISTRATION</h2>
+<div class="form">
+<input id="newName" placeholder="参加者の名前">
+<button onclick="addPerson()">登録する</button>
+</div>
+</section>
+
+<section class="card">
+<h2>PARTICIPANT LIST / 参加者一覧</h2>
+<input class="search" id="search" placeholder="番号・名前で検索..." oninput="render()">
+<div id="people"></div>
+</section>
+
+<section class="card">
+<h2>ACTIVITY LOG / 操作履歴</h2>
+<div id="logs"></div>
+</section>
+</main>
+<footer>GAME MASTER SYSTEM / PROTOTYPE</footer>
+
+<script>
+const KEY="gm_demo_data_v1";
+let data=JSON.parse(localStorage.getItem(KEY)||'{"next":1,"people":[],"logs":[]}');
+
+function save(){
+ localStorage.setItem(KEY,JSON.stringify(data));
+ render();
+}
+function log(message){
+ data.logs.unshift(new Date().toLocaleString("ja-JP")+" — "+message);
+ data.logs=data.logs.slice(0,100);
+}
+function addPerson(){
+ const input=document.getElementById("newName");
+ const name=input.value.trim();
+ if(!name){alert("名前を入力してください");return;}
+ const id="P-"+String(data.next).padStart(3,"0");
+ data.next++;
+ data.people.push({id,name,status:"待機中"});
+ log(id+" を登録しました（"+name+"）");
+ input.value="";
+ save();
+}
+function renamePerson(id){
+ const p=data.people.find(x=>x.id===id);
+ const name=prompt("新しい名前を入力してください",p.name);
+ if(name===null||!name.trim())return;
+ const old=p.name;
+ p.name=name.trim();
+ log(id+" の名前を "+old+" から "+p.name+" に変更");
+ save();
+}
+function changeStatus(id,status){
+ const p=data.people.find(x=>x.id===id);
+ const old=p.status;
+ p.status=status;
+ log(id+" の状態を "+old+" から "+status+" に変更");
+ save();
+}
+function render(){
+ const q=document.getElementById("search").value.toLowerCase();
+ const list=data.people.filter(p=>(p.id+" "+p.name).toLowerCase().includes(q));
+ document.getElementById("total").textContent=data.people.length;
+ document.getElementById("active").textContent=data.people.filter(p=>p.status==="参加中").length;
+ document.getElementById("people").innerHTML=list.length?list.map(p=>`
+ <div class="person">
+ <div class="person-info"><div class="pid">${p.id}</div><div class="name">${escapeHTML(p.name)}</div><div class="status">${p.status}</div></div>
+ <div class="actions">
+ <button onclick="renamePerson('${p.id}')">名前変更</button>
+ <select onchange="changeStatus('${p.id}',this.value)">
+ ${["待機中","参加中","終了","取消"].map(s=>`<option ${p.status===s?"selected":""}>${s}</option>`).join("")}
+ </select>
+ </div></div>`).join(""):'<div class="empty">参加者はまだ登録されていません。</div>';
+ document.getElementById("logs").innerHTML=data.logs.length?data.logs.map(x=>`<div class="log">${escapeHTML(x)}</div>`).join(""):'<div class="empty">履歴はまだありません。</div>';
+}
+function escapeHTML(s){
+ return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+render();
+</script>
+</body>
+</html>
